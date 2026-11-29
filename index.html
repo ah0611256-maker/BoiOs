@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c15f3c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>AI सहायक</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#f7f7f5; --surface:#fff; --text:#1d1d1b; --muted:#6b6b66; --accent:#c15f3c; --soft:#f3e4dc; --border:#e4e2dc; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1c1a; --surface:#262624; --text:#f0efe9; --muted:#9d9c95; --accent:#e08a68; --soft:#3a2e28; --border:#3a3a37; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background:var(--bg); color:var(--text); font-family: system-ui, "Noto Sans Devanagari", sans-serif;
+         display:flex; justify-content:center; padding: env(safe-area-inset-top,0) 12px env(safe-area-inset-bottom,0); }
+  .app { width:100%; max-width:560px; display:flex; flex-direction:column; height:100%; padding:14px 0; }
+  header { display:flex; justify-content:space-between; align-items:center; }
+  h1 { font-size:1.3rem; margin:0; }
+  .status { color:var(--muted); font-size:.9rem; min-height:1.2em; margin:6px 0; text-align:center; }
+  .log { flex:1; overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:14px;
+         padding:14px; display:flex; flex-direction:column; gap:10px; min-height:200px; }
+  .msg { max-width:85%; padding:10px 13px; border-radius:14px; line-height:1.5; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--soft); }
+  .bot { align-self:flex-start; background:var(--bg); border:1px solid var(--border); }
+  .controls { display:flex; flex-direction:column; align-items:center; gap:12px; margin-top:12px; }
+  .mic { width:88px; height:88px; border-radius:50%; border:none; background:var(--accent); color:#fff; font-size:2rem; cursor:pointer; }
+  .mic.on { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(193,95,60,.5)} 70%{box-shadow:0 0 0 18px rgba(193,95,60,0)} 100%{box-shadow:0 0 0 0 rgba(193,95,60,0)} }
+  .row { display:flex; gap:8px; width:100%; }
+  input, select { padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:1rem; }
+  input.grow { flex:1; min-width:0; }
+  button.btn { padding:10px 14px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); cursor:pointer; font-size:.95rem; }
+  .apps { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+  .hint { color:var(--muted); font-size:.8rem; text-align:center; }
+  .panel { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:10px; }
+  .panel[hidden] { display:none; }
+  .panel p { font-size:.85rem; color:var(--muted); margin:6px 0 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>AI सहायक</h1>
+    <button class="btn" id="settingsBtn" aria-label="सेटिंग्स">⚙️</button>
+  </header>
+
+  <div class="panel" id="settings" hidden>
+    <div class="row">
+      <input class="grow" id="apiKey" type="password" placeholder="Anthropic API key (sk-ant-...)" autocomplete="off">
+      <button class="btn" id="saveKey">सेव</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <select id="lang">
+        <option value="hi-IN">हिन्दी / Hinglish</option>
+        <option value="en-IN">English (India)</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.9rem">
+        <input type="checkbox" id="speakToggle" checked> जवाब बोलो
+      </label>
+    </div>
+    <p>आपकी key सिर्फ़ इसी फोन में सेव होती है। यह AI जवाब के लिए console.anthropic.com की key है और इसका खर्च आपके Anthropic अकाउंट पर लगता है।</p>
+  </div>
+
+  <div class="status" id="status">माइक दबाकर बोलें, या नीचे लिखें।</div>
+  <div class="log" id="log" aria-live="polite"></div>
+
+  <div class="controls">
+    <button class="mic" id="mic" aria-label="माइक चालू/बंद" aria-pressed="false">🎤</button>
+    <div class="row">
+      <input class="grow" id="text" placeholder="कुछ पूछें या कमांड लिखें" autocomplete="off">
+      <button class="btn" id="send">भेजें</button>
+    </div>
+    <div class="apps">
+      <button class="btn" data-app="whatsapp">WhatsApp</button>
+      <button class="btn" data-app="instagram">Instagram</button>
+      <button class="btn" data-app="facebook">Facebook</button>
+      <button class="btn" data-app="youtube">YouTube</button>
+      <button class="btn" data-app="maps">Maps</button>
+    </div>
+    <div class="hint">उदाहरण: "व्हाट्सएप खोलो" · "9876543210 को व्हाट्सएप पर मैसेज: कल मिलते हैं" · "भारत की राजधानी क्या है?"</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const logEl = $('log'), statusEl = $('status'), micBtn = $('mic'), textEl = $('text');
+  const langEl = $('lang'), speakToggle = $('speakToggle'), keyEl = $('apiKey');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const MODEL = 'claude-haiku-5-5';
+
+  let apiKey = localStorage.getItem('anthropic_key') || '';
+  let listening = false, busy = false, speaking = false, rec = null;
+  const history = [];
+
+  keyEl.value = apiKey;
+  langEl.value = localStorage.getItem('lang') || 'hi-IN';
+
+  // ----- UI helpers -----
+  function setStatus(t) { statusEl.textContent = t; }
+  function addMsg(text, who) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + who;
+    d.textContent = text;
+    logEl.appendChild(d);
+    logEl.scrollTop = logEl.scrollHeight;
+    return d;
+  }
+
+  $('settingsBtn').onclick = () => { $('settings').hidden = !$('settings').hidden; };
+  $('saveKey').onclick = () => {
+    apiKey = keyEl.value.trim();
+    localStorage.setItem('anthropic_key', apiKey);
+    localStorage.setItem('lang', langEl.value);
+    setStatus(apiKey ? 'Key सेव हो गई।' : 'Key खाली है।');
+    $('settings').hidden = true;
+  };
+
+  // ----- Opening apps -----
+  // Android intent links open the installed app; otherwise fall back to the website.
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const APPS = {
+    whatsapp:  { intent: 'intent://send/#Intent;scheme=whatsapp;package=com.whatsapp;end', web: 'https://web.whatsapp.com', names: ['व्हाट्सएप','वाट्सएप','whatsapp','watsapp'] },
+    instagram: { intent: 'intent://instagram.com/#Intent;scheme=https;package=com.instagram.android;end', web: 'https://www.instagram.com', names: ['इंस्टाग्राम','इंस्टा','instagram','insta'] },
+    facebook:  { intent: 'intent://facebook.com/#Intent;scheme=https;package=com.facebook.katana;end', web: 'https://www.facebook.com', names: ['फेसबुक','फ़ेसबुक','facebook','fb'] },
+    youtube:   { intent: 'intent://youtube.com/#Intent;scheme=https;package=com.google.android.youtube;end', web: 'https://www.youtube.com', names: ['यूट्यूब','youtube','यूटूब'] },
+    maps:      { intent: 'intent://maps.google.com/#Intent;scheme=https;package=com.google.android.apps.maps;end', web: 'https://maps.google.com', names: ['मैप्स','मैप','गूगल मैप','maps','map'] }
+  };
+
+  function openApp(key) {
+    const app = APPS[key];
+    if (isAndroid) location.href = app.intent; else window.open(app.web, '_blank');
+  }
+
+  // Sends a WhatsApp message with text pre-filled. The user still presses Send in WhatsApp.
+  function whatsappMessage(number, text) {
+    let digits = number.replace(/\D/g, '');
+    if (digits.length === 10) digits = '91' + digits;
+    const url = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(text);
+    window.open(url, '_blank');
+  }
+
+  // ----- Local commands (no AI needed) -----
+  function tryLocalCommand(raw) {
+    const t = raw.toLowerCase();
+    const num = raw.match(/\+?\d[\d\s-]{8,}\d/);
+    const msgMatch = raw.match(/(?:मैसेज|message|संदेश|लिखो|भेजो)\s*[:,-]?\s*(.+)$/i);
+
+    // Message: "<number> को व्हाट्सएप पर मैसेज: ..."
+    if (num && /व्हाट्सएप|वाट्सएप|whatsapp/i.test(raw) && msgMatch) {
+      whatsappMessage(num[0], msgMatch[1].trim());
+      addMsg('WhatsApp में मैसेज भरकर खोल रहा हूँ। भेजने के लिए WhatsApp में Send दबाएँ।', 'bot');
+      speakText('WhatsApp में मैसेज भरकर खोल रहा हूँ।');
+      return true;
+    }
+    if (/इंस्टाग्राम|इंस्टा|instagram|फेसबुक|फ़ेसबुक|facebook/i.test(raw) && /मैसेज|message|भेज/i.test(raw)) {
+      const r = 'इंस्टाग्राम और फेसबुक से दूसरों को मैसेज भेजना इस ऐप से संभव नहीं है। मैं उनका ऐप या वेबसाइट खोल सकता हूँ।';
+      addMsg(r, 'bot'); speakText(r);
+      return true;
+    }
+
+    // Open app: "व्हाट्सएप खोलो"
+    if (/खोल|open|चालू|जाओ|जाओ|go to/i.test(t)) {
+      for (const key in APPS) {
+        if (APPS[key].names.some((n) => t.includes(n.toLowerCase()))) {
+          const r = APPS[key].names[0] + ' खोल रहा हूँ।';
+          addMsg(r, 'bot'); speakText(r);
+          openApp(key);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // ----- Claude API -----
+  async function askClaude(question) {
+    if (!apiKey) {
+      return 'पहले ⚙️ सेटिंग्स में अपनी Anthropic API key डालें।';
+    }
+    history.push({ role: 'user', content: question });
+    const messages = history.slice(-12);
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: MODEL,
+          max_tokens: 600,
+          system: 'आप एक दोस्ताना आवाज़ वाले सहायक हैं। उपयोगकर्ता की भाषा (हिन्दी, Hinglish या English) में 2 से 4 छोटे वाक्यों में जवाब दें। बिना markdown, bullet points या emoji के, क्योंकि जवाब बोलकर सुनाया जाएगा।',
+          messages
+        })
+      });
+      if (!res.ok) {
+        const err = await res.text();
+        return res.status === 401 ? 'API key सही नहीं है। सेटिंग्स में जाँचें।' : 'कुछ गड़बड़ हुई (' + res.status + '): ' + err.slice(0, 150);
+      }
+      const data = await res.json();
+      const answer = data.content.map((b) => b.text || '').join('').trim() || 'माफ़ कीजिए, जवाब नहीं मिला।';
+      history.push({ role: 'assistant', content: answer });
+      return answer;
+    } catch (e) {
+      return 'इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।';
+    }
+  }
+
+  // ----- Speech -----
+  function speakText(text) {
+    return new Promise((resolve) => {
+      if (!speakToggle.checked || !('speechSynthesis' in window)) return resolve();
+      speaking = true;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = langEl.value;
+      u.onend = u.onerror = () => { speaking = false; resolve(); };
+      speechSynthesis.speak(u);
+    });
+  }
+
+  function startRec() {
+    if (!SR || !listening || busy || speaking) return;
+    rec = new SR();
+    rec.lang = langEl.value;
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      const t = e.results[0][0].transcript.trim();
+      if (t) handle(t);
+    };
+    rec.onend = () => { if (listening && !busy && !speaking) setTimeout(startRec, 300); };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        listening = false; updateMic(); setStatus('माइक की अनुमति नहीं मिली।');
+      }
+    };
+    try { rec.start(); setStatus('सुन रहा हूँ…'); } catch (e) {}
+  }
+
+  function updateMic() {
+    micBtn.classList.toggle('on', listening);
+    micBtn.setAttribute('aria-pressed', String(listening));
+  }
+
+  micBtn.onclick = () => {
+    if (!SR) { setStatus('इस ब्राउज़र में आवाज़ से सुनना उपलब्ध नहीं है। नीचे लिखें।'); return; }
+    listening = !listening;
+    updateMic();
+    if (listening) startRec();
+    else { if (rec) rec.stop(); setStatus('माइक बंद है।'); }
+  };
+
+  // ----- Main handler -----
+  async function handle(text) {
+    busy = true;
+    if (rec) try { rec.abort(); } catch (e) {}
+    addMsg(text, 'user');
+    if (tryLocalCommand(text)) { busy = false; resume(); return; }
+
+    setStatus('सोच रहा हूँ…');
+    const answer = await askClaude(text);
+    addMsg(answer, 'bot');
+    setStatus('बोल रहा हूँ…');
+    await speakText(answer);
+    busy = false;
+    resume();
+  }
+
+  function resume() {
+    if (listening) startRec(); else setStatus('तैयार है।');
+  }
+
+  function sendTyped() {
+    const v = textEl.value.trim();
+    if (!v || busy) return;
+    textEl.value = '';
+    handle(v);
+  }
+  $('send').onclick = sendTyped;
+  textEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendTyped(); });
+  document.querySelectorAll('[data-app]').forEach((b) => {
+    b.onclick = () => { const k = b.dataset.app; addMsg(APPS[k].names[0] + ' खोल रहा हूँ।', 'bot'); openApp(k); };
+  });
+
+  if (!SR) micBtn.disabled = true;
+  addMsg('नमस्ते! मैं AI सहायक हूँ। माइक दबाकर बात करें, सवाल पूछें, या "व्हाट्सएप खोलो" जैसे कमांड दें।', 'bot');
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
